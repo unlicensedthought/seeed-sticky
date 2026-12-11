@@ -1,0 +1,20 @@
+idf_component_register(
+    SRCS
+        "app_main.cpp"
+        "board.cpp"
+        "canvas.cpp"
+        "display.cpp"
+        "home.cpp"
+        "input.cpp"
+        "screens.cpp"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        seeed_epaper
+        gt911
+        bq27220
+        pcf8563
+        esp_driver_spi
+        esp_driver_gpio
+        esp_driver_i2c
+)

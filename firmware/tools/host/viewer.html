@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sticky-ink viewport</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+         background: #04080c; color: #cfe6f2;
+         font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .wrap { display: flex; flex-direction: column; gap: 12px; align-items: center; padding: 24px; }
+  .bezel { padding: 14px; border-radius: 14px; background: #0a141c;
+           border: 1px solid #173040; box-shadow: 0 18px 60px rgba(0,0,0,.6); }
+  img { display: block; image-rendering: pixelated; image-rendering: crisp-edges;
+        width: calc(800px * var(--s)); height: calc(480px * var(--s)); }
+  .bar { display: flex; gap: 8px; align-items: center; }
+  button { font: inherit; color: #cfe6f2; background: #102230; border: 1px solid #173040;
+           border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  button.on { border-color: #36d2e6; color: #36d2e6; }
+  .hint { color: #48cbe8; opacity: .8; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bezel"><img id="frame" alt="sticky-ink frame" src="build/screen0.png"></div>
+    <div class="bar">
+      <span class="hint">integer scale</span>
+      <button data-s="1">1x</button>
+      <button data-s="2" class="on">2x</button>
+      <button data-s="3">3x</button>
+      <span class="hint">·</span>
+      <button id="reload">reload</button>
+    </div>
+  </div>
+<script>
+  const root = document.documentElement;
+  document.querySelectorAll('button[data-s]').forEach(b => {
+    b.onclick = () => {
+      root.style.setProperty('--s', b.dataset.s);
+      document.querySelectorAll('button[data-s]').forEach(x => x.classList.toggle('on', x === b));
+    };
+  });
+  root.style.setProperty('--s', '2');
+  // Cache-bust so a re-render shows up without a hard refresh.
+  const img = document.getElementById('frame');
+  document.getElementById('reload').onclick = () => { img.src = 'build/screen0.png?t=' + Date.now(); };
+</script>
+</body>
+</html>

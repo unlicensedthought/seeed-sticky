@@ -1,0 +1,8 @@
+{
+  "off": {
+    "vuln-scan": {
+      "reason": "this tree tracks no npm, pnpm or yarn lockfile at all and has no package.json, so vuln-scan --gate fails closed on it (refusing to report a scan of nothing). It is not that dependencies are scanned elsewhere: firmware dependencies are declared in firmware/main/idf_component.yml with a floating range ('0.*' for espressif/cmake_utilities) and the resolved firmware/dependencies.lock is gitignored (firmware/.gitignore:6), and NO gate here pins or advisory-scans those components. That is a real, untracked dependency-audit gap for this repo, filed as its own task rather than hidden by this entry; vuln-scan stays off only because it cannot read those lockfiles.",
+      "since": "2026-12-10"
+    }
+  }
+}

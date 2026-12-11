@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sticky-ink — device simulator</title>
+<style>
+  :root {
+    color-scheme: dark;
+    /* Phosphene tone roles, the same four the panel has. */
+    --ink: #0c1218;
+    --accent: #36d2e6;
+    --muted: #6f8896;
+    --ground: #f0f6fa;
+    --panel: #0a141c;
+    --edge: #173040;
+    --bg: #04080c;
+    --text: #cfe6f2;
+    --scale: 2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+    display: grid; grid-template-rows: auto 1fr auto;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 16px; border-bottom: 1px solid var(--edge);
+    background: linear-gradient(180deg, #08121a, var(--bg));
+  }
+  h1 { font-size: 13px; margin: 0; letter-spacing: .12em; text-transform: uppercase; }
+  h1 b { color: var(--accent); font-weight: 600; }
+  .spacer { flex: 1 1 auto; }
+  .ctl { display: flex; align-items: center; gap: 6px; }
+  .ctl > span { color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  button {
+    font: inherit; color: var(--text); background: #102230;
+    border: 1px solid var(--edge); border-radius: 7px; padding: 4px 10px; cursor: pointer;
+  }
+  button:hover { border-color: var(--muted); }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  button:active { transform: translateY(1px); }
+  button .k { color: var(--muted); margin-left: 5px; }
+
+  main {
+    display: grid; grid-template-columns: 280px minmax(0, 1fr) 280px;
+    gap: 14px; padding: 14px 16px; min-height: 0;
+  }
+  @media (max-width: 1180px) { main { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--edge); border-radius: 10px;
+    padding: 10px; overflow: auto; max-height: 100%;
+  }
+  .panel h2 {
+    font-size: 11px; margin: 0 0 8px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--text);
+  }
+  .panel h2::after {
+    content: ""; display: block; height: 1px; margin-top: 6px; background: var(--edge);
+  }
+  .rows { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  .rows dt { color: var(--muted); }
+  .rows dd { margin: 0; color: var(--ground); }
+  .rows dd.hot { color: var(--accent); }
+  .sw { display: flex; gap: 6px; align-items: center; }
+  .led {
+    width: 8px; height: 8px; border-radius: 50%; background: #1d3444;
+    border: 1px solid var(--edge); display: inline-block;
+  }
+  .led.on { background: var(--accent); border-color: var(--accent);
+            box-shadow: 0 0 7px var(--accent); }
+
+  #io { display: flex; flex-direction: column; gap: 2px; }
+  #io .l { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #io .l:last-child { color: var(--accent); }
+  #io .l.b { color: var(--text); }
+
+  .stage { display: grid; place-items: center; min-height: 0; }
+  .bezel {
+    padding: 12px; border-radius: 14px; background: var(--panel);
+    border: 1px solid var(--edge); box-shadow: 0 18px 60px rgba(0,0,0,.6);
+  }
+  /* Integer scaling: the canvas holds native pixels, CSS scales by whole
+     numbers only, and the browser never interpolates between them. */
+  #screen {
+    display: block; image-rendering: pixelated; image-rendering: crisp-edges;
+    width: calc(var(--cw) * var(--scale) * 1px);
+    height: calc(var(--ch) * var(--scale) * 1px);
+    background: var(--ground); cursor: crosshair; touch-action: none;
+  }
+  .stage-note { text-align: center; color: var(--muted); margin-top: 8px; }
+
+  footer {
+    display: flex; align-items: center; justify-content: center; gap: 18px;
+    flex-wrap: wrap; padding: 12px 16px 18px; border-top: 1px solid var(--edge);
+  }
+  .hw {
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+  }
+  .hw button {
+    min-width: 104px; padding: 12px 18px; letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+  .hw small { color: var(--muted); }
+  .hw button.down { border-color: var(--accent); color: var(--accent); }
+
+  #boot {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    background: var(--bg); color: var(--accent); letter-spacing: .2em;
+    text-transform: uppercase; z-index: 9;
+  }
+</style>
+</head>
+<body>
+<div id="boot">sticky-ink · loading</div>
+
+<header>
+  <h1>sticky-ink <b>device simulator</b></h1>
+  <div class="spacer"></div>
+  <div class="ctl">
+    <span>orient</span>
+    <button id="rot">0&deg;</button>
+  </div>
+  <div class="ctl">
+    <span>scale</span>
+    <button data-s="1">1x</button>
+    <button data-s="2" class="on">2x</button>
+    <button data-s="3">3x</button>
+    <button data-s="4">4x</button>
+  </div>
+  <div class="ctl">
+    <button id="resetselftest">self-test</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Peripherals</h2>
+    <dl class="rows" id="periph"></dl>
+  </section>
+
+  <section class="stage">
+    <div>
+      <div class="bezel">
+        <canvas id="screen" width="800" height="480"></canvas>
+      </div>
+      <div class="stage-note" id="note">click the screen to touch it</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Data I/O</h2>
+    <div id="io"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="hw"><button id="b-up">up <span class="k">&uarr;</span></button><small>GPIO 5</small></div>
+  <div class="hw"><button id="b-down">down <span class="k">&darr;</span></button><small>GPIO 6 · hold = rotate</small></div>
+  <div class="hw"><button id="b-ok">ok <span class="k">&#9166;</span></button><small>GPIO 4 / power</small></div>
+  <div class="hw"><button id="b-back">back <span class="k">B</span></button><small>leave screen</small></div>
+</footer>
+
+<script src="sticky.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var root = document.documentElement;
+  var canvas = document.getElementById("screen");
+  var ctx = canvas.getContext("2d");
+  var frame = ctx.createImageData(1, 1);
+  // The wasm build is MODULARIZE'd, so sticky.js exports a factory rather than
+  // setting a global `Module`. Nothing on the page can touch the API until the
+  // promise it returns resolves.
+  var Module = null;
+
+  // ---- scale ---------------------------------------------------------------
+  var forcedScale = 2;
+  function applyScale() {
+    root.style.setProperty("--scale", String(forcedScale));
+  }
+  function autoScale() {
+    // Fit the bezel inside the stage without ever leaving a whole number.
+    var stage = canvas.parentElement.parentElement;
+    var availW = Math.max(320, stage.clientWidth - 60);
+    var availH = Math.max(240, window.innerHeight - 320);
+    var cw = Number(root.style.getPropertyValue("--cw")) || canvas.width;
+    var ch = Number(root.style.getPropertyValue("--ch")) || canvas.height;
+    var fit = Math.floor(Math.min(availW / cw, availH / ch));
+    return Math.max(1, Math.min(4, fit));
+  }
+
+  window.addEventListener("resize", function () {
+    if (!userPickedScale) { forcedScale = autoScale(); applyScale(); }
+  });
+  var userPickedScale = false;
+  document.querySelectorAll("button[data-s]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      forcedScale = Number(b.dataset.s);
+      userPickedScale = true;
+      applyScale();
+      document.querySelectorAll("button[data-s]").forEach(function (x) {
+        x.classList.toggle("on", x === b);
+      });
+    });
+  });
+
+  // ---- wasm glue -----------------------------------------------------------
+  function readState() {
+    try {
+      return JSON.parse(Module.UTF8ToString(Module._sticky_state_json()));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function blit() {
+    var w = Module._sticky_width(), h = Module._sticky_height();
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+      root.style.setProperty("--cw", String(w));
+      root.style.setProperty("--ch", String(h));
+      if (!userPickedScale) { forcedScale = autoScale(); applyScale(); }
+    }
+    // Size the ImageData to the frame, not to the canvas: the canvas element
+    // already starts at 800x480 from its attribute, so a canvas-size test alone
+    // would leave this at 1x1 and the copy below would overrun it.
+    if (frame.width !== w || frame.height !== h) frame = ctx.createImageData(w, h);
+    var ptr = Module._sticky_frame();
+    var need = w * h * 4;
+    var heap = Module.HEAPU8;
+    if (!ptr || ptr + need > heap.length) {
+      // Say what is wrong instead of throwing a bare RangeError: a frame that
+      // does not fit means HEAPU8 is a stale view or the canvas outgrew its
+      // buffer, and both are real bugs worth naming.
+      throw new Error("frame does not fit: ptr=" + ptr + " need=" + need +
+                      " heap=" + heap.length + " canvas=" + w + "x" + h);
+    }
+    // Copy straight out of the wasm heap — the frame is RGBA8888.
+    frame.data.set(heap.subarray(ptr, ptr + need));
+    ctx.putImageData(frame, 0, 0);
+  }
+
+  var bool = function (v) { return v ? "yes" : "no"; };
+  var led = function (on) { return '<span class="led' + (on ? " on" : "") + '"></span>'; };
+  var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+
+  function renderPeripherals(s) {
+    var rows = [
+      ["RTC", pad(s.hour) + ":" + pad(s.minute) + ":" + pad(s.second)],
+      ["DATE", s.weekday + " " + pad(s.day) + "/" + pad(s.month)],
+      ["BAT", s.battery + "%" + (s.charging ? " · charging" : "")],
+      ["TEMP", s.temp + " C"],
+      ["HUM", s.humidity + " %"],
+      ["IMU", s.ax + " " + s.ay + " " + s.az + " mg"],
+      ["MIC", s.mic + " dB"],
+      ["TOUCH", s.touch ? s.tx + "," + s.ty : "—"],
+      ["WIFI", led(s.wifi) + " " + bool(s.wifi)],
+      ["BT", led(s.bt) + " " + bool(s.bt)],
+      ["SCREEN", s.screen + " · " + s.menu],
+      ["CANVAS", s.cw + "×" + s.ch + " @" + s.rot + "°"]
+    ];
+    document.getElementById("periph").innerHTML = rows.map(function (r) {
+      return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>";
+    }).join("");
+  }
+
+  function renderLog(s) {
+    document.getElementById("io").innerHTML = s.log.map(function (l) {
+      var cls = /^(OPEN|BACK|KEY|ORIENT|TOUCH|CHG|BOOT)/.test(l) ? "b" : "";
+      return '<div class="l ' + cls + '">' + l.replace(/[<>&]/g, "") + "</div>";
+    }).join("");
+    var io = document.getElementById("io");
+    io.scrollTop = io.scrollHeight;
+  }
+
+  function refresh() {
+    blit();
+    var s = readState();
+    if (!s) return;
+    renderPeripherals(s);
+    renderLog(s);
+    document.getElementById("rot").innerHTML = s.rot + "&deg;";
+  }
+
+  // ---- device actions ------------------------------------------------------
+  function key(k) { Module._sticky_key(k); refresh(); }
+  function rotate() { Module._sticky_rotate(); refresh(); }
+  function back() { Module._sticky_back(); refresh(); }
+
+  document.getElementById("b-up").addEventListener("click", function () { key(0); });
+  document.getElementById("b-down").addEventListener("click", function () { key(1); });
+  document.getElementById("b-ok").addEventListener("click", function () { key(2); });
+  document.getElementById("b-back").addEventListener("click", back);
+  document.getElementById("rot").addEventListener("click", rotate);
+
+  // Touch: real presses, mapped back into canvas pixels through the integer
+  // scale, so a click can never land on the wrong menu item.
+  canvas.addEventListener("pointerdown", function (ev) {
+    ev.preventDefault();
+    var r = canvas.getBoundingClientRect();
+    var sx = Math.floor((ev.clientX - r.left) * canvas.width / r.width);
+    var sy = Math.floor((ev.clientY - r.top) * canvas.height / r.height);
+    Module._sticky_touch(sx, sy);
+    refresh();
+  });
+
+  window.addEventListener("keydown", function (ev) {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    var k = ev.key;
+    if (k === "ArrowUp") { key(0); ev.preventDefault(); }
+    else if (k === "ArrowDown") { key(1); ev.preventDefault(); }
+    else if (k === "Enter") { key(2); ev.preventDefault(); }
+    else if (k === "b" || k === "B" || k === "Backspace" || k === "Escape") { back(); ev.preventDefault(); }
+    else if (k === "o" || k === "O") { rotate(); ev.preventDefault(); }
+  });
+  // Hold DOWN for a second: same gesture as the device, cycles orientation.
+  var downTimer = null;
+  var bDown = document.getElementById("b-down");
+  function downStart() {
+    bDown.classList.add("down");
+    downTimer = window.setTimeout(function () { downTimer = null; rotate(); }, 1000);
+  }
+  function downEnd() {
+    bDown.classList.remove("down");
+    if (downTimer !== null) { window.clearTimeout(downTimer); downTimer = null; key(1); }
+  }
+  bDown.addEventListener("pointerdown", downStart);
+  bDown.addEventListener("pointerup", downEnd);
+  bDown.addEventListener("pointerleave", downEnd);
+  bDown.addEventListener("pointercancel", downEnd);
+
+  window.addEventListener("pointerdown", function () { userPickedScale = userPickedScale; });
+
+  // Press instrumentation for the real-browser test harness. A press that is
+  // not held (pointerdown and pointerup in the same tick) behaves differently
+  // from a human one — Safari does not focus a button on mouse press — so the
+  // harness reads these and fails on anything under 60 ms.
+  window.__stickyPresses = [];
+  window.__stickyResetPresses = function () { window.__stickyPresses.length = 0; };
+  ["b-up", "b-down", "b-ok", "b-back"].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.addEventListener("pointerdown", function () { el.__t0 = performance.now(); });
+    var done = function () {
+      if (el.__t0 != null) {
+        window.__stickyPresses.push(+(performance.now() - el.__t0).toFixed(1));
+        el.__t0 = null;
+      }
+    };
+    el.addEventListener("pointerup", done);
+    el.addEventListener("pointercancel", done);
+  });
+
+  // ---- boot ----------------------------------------------------------------
+  function start() {
+    if (!Module || !Module._sticky_init) {
+      document.getElementById("boot").textContent = "sticky-ink · wasm failed to start";
+      return;
+    }
+    Module._sticky_init();
+    if (!userPickedScale) { forcedScale = autoScale(); applyScale(); }
+    refresh();
+    document.getElementById("boot").remove();
+    // One pass per second for the RTC/battery/sensor tick, exactly as the
+    // firmware's slow poll runs.
+    window.setInterval(function () { Module._sticky_tick(); refresh(); }, 1000);
+  }
+
+  var boot = document.getElementById("boot");
+  boot.textContent = "sticky-ink · loading wasm";
+  if (typeof StickyModule !== "function") {
+    boot.textContent = "sticky-ink · sticky.js did not load";
+    return;
+  }
+  StickyModule().then(function (mod) {
+    Module = mod;
+    start();
+  })["catch"](function (err) {
+    boot.textContent = "sticky-ink · wasm error: " + err;
+    console.error("sticky-ink wasm failed", err);
+  });
+})();
+</script>
+</body>
+</html>
